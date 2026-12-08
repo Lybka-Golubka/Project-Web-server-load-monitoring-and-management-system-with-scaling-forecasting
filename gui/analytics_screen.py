@@ -1,12 +1,12 @@
-"""Экран 3: Аналитика качества прогнозирования (MAPE/RMSE), соблюдения SLA и журнал событий."""
+"""Экран 3: Административная панель с метриками и журналом событий (базовый PyQt6)."""
 
 from __future__ import annotations
 
 from typing import Callable
 
-from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -19,11 +19,10 @@ from PyQt6.QtWidgets import (
 )
 
 from core.cluster_simulator import ClusterEngine
-from gui.widgets import MetricCard
 
 
 class AnalyticsScreen(QWidget):
-    """Административно-аналитическая панель наблюдения метрик качества и аудита событий."""
+    """Экран метрик качества прогноза, соблюдения SLA и таблицы событий."""
 
     def __init__(self, engine: ClusterEngine, on_state_changed: Callable[[], None]) -> None:
         super().__init__()
@@ -34,61 +33,82 @@ class AnalyticsScreen(QWidget):
 
     def _init_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(12)
 
-        header = QLabel("◈ Аналитика точности прогноза, SLA и журнал масштабирования")
-        header.setObjectName("ScreenHeader")
-        layout.addWidget(header)
+        title = QLabel("Аналитика и журнал системы")
+        title.setStyleSheet("font-size: 16pt; font-weight: bold; margin: 4px;")
+        layout.addWidget(title)
 
-        # Быстрые административные действия
-        action_row = QHBoxLayout()
-        retrain_btn = QPushButton("↻ Перекалибровать модель прогноза")
-        retrain_btn.setObjectName("WarnBtn")
+        # Группа метрик системы (как в образце admin_screen.py из Практики 6)
+        metrics_group = QGroupBox("Метрики работы системы")
+        grid = QGridLayout(metrics_group)
+        grid.setVerticalSpacing(8)
+        grid.setHorizontalSpacing(20)
+
+        self.metric_labels: dict[str, QLabel] = {}
+        rows = [
+            ("Соблюдение SLA (отклик ≤ порога):", "sla"),
+            ("Средняя ошибка прогноза (MAPE):", "mape"),
+            ("Отклонение прогноза (RMSE):", "rmse"),
+            ("Точность / доверие модели:", "conf"),
+            ("Выполнено переключений масштаба:", "scales"),
+            ("Расчётная стоимость пула в час:", "cost"),
+        ]
+        for idx, (label_text, key) in enumerate(rows):
+            name_lbl = QLabel(label_text)
+            val_lbl = QLabel("—")
+            val_lbl.setStyleSheet("font-weight: bold; color: #2196F3; font-size: 10.5pt;")
+            grid.addWidget(name_lbl, idx, 0)
+            grid.addWidget(val_lbl, idx, 1)
+            self.metric_labels[key] = val_lbl
+        grid.setColumnStretch(0, 1)
+        layout.addWidget(metrics_group)
+
+        # Группа быстрых действий администратора
+        actions_group = QGroupBox("Быстрые действия")
+        actions_row = QHBoxLayout(actions_group)
+
+        refresh_btn = QPushButton("Прогнать 10 шагов")
+        refresh_btn.setStyleSheet(
+            "background-color: #2196F3; color: white; border: none; "
+            "padding: 7px 14px; border-radius: 4px;"
+        )
+        refresh_btn.clicked.connect(self._on_run_batch)
+
+        retrain_btn = QPushButton("Переобучить модель прогноза")
+        retrain_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; border: none; "
+            "padding: 7px 14px; border-radius: 4px;"
+        )
         retrain_btn.clicked.connect(self._on_retrain)
 
-        batch_btn = QPushButton("▶▶ Прогнать серию (10 тактов)")
-        batch_btn.setObjectName("PrimaryBtn")
-        batch_btn.clicked.connect(self._on_run_batch)
+        clear_btn = QPushButton("Очистить журнал")
+        clear_btn.setStyleSheet(
+            "background-color: #f44336; color: white; border: none; "
+            "padding: 7px 14px; border-radius: 4px;"
+        )
+        clear_btn.clicked.connect(self._on_clear_logs)
 
-        clear_log_btn = QPushButton("✕ Очистить журнал событий")
-        clear_log_btn.setObjectName("DangerBtn")
-        clear_log_btn.clicked.connect(self._on_clear_logs)
+        actions_row.addWidget(refresh_btn)
+        actions_row.addWidget(retrain_btn)
+        actions_row.addWidget(clear_btn)
+        actions_row.addStretch()
+        layout.addWidget(actions_group)
 
-        action_row.addWidget(retrain_btn)
-        action_row.addWidget(batch_btn)
-        action_row.addWidget(clear_log_btn)
-        action_row.addStretch()
-        layout.addLayout(action_row)
+        # Статус и журнал событий в стандартной таблице QTableWidget
+        self.status_label = QLabel("Все узлы и модуль прогнозирования работают штатно")
+        self.status_label.setStyleSheet(
+            "color: #2e7d32; font-weight: bold; padding: 7px; "
+            "background-color: #e8f5e9; border-radius: 4px;"
+        )
+        layout.addWidget(self.status_label)
 
-        # Карточки метрик качества системного анализа (П1, П2, П5)
-        cards_row = QHBoxLayout()
-        cards_row.setSpacing(10)
-        self.sla_card = MetricCard("Соблюдение SLA (P95 ≤ порога)", "99.5%", "#10b981")
-        self.mape_card = MetricCard("Ошибка прогноза MAPE", "6.2%", "#c084fc")
-        self.rmse_card = MetricCard("СКО прогноза RMSE", "38.5 RPS", "#38bdf8")
-        self.conf_card = MetricCard("Доверие модели (Confidence)", "93.8%", "#3b82f6")
-        self.scale_cnt_card = MetricCard("Операции масштабирования", "0", "#f59e0b")
-
-        for c in (
-            self.sla_card,
-            self.mape_card,
-            self.rmse_card,
-            self.conf_card,
-            self.scale_cnt_card,
-        ):
-            cards_row.addWidget(c)
-        layout.addLayout(cards_row)
-
-        # Таблица журнала событий контура обратной связи
-        events_box = QGroupBox("▣ Журнал решений контроллера, детектора аномалий и операторов SRE")
-        ev_layout = QVBoxLayout(events_box)
+        log_group = QGroupBox("Журнал событий масштабирования и мониторинга")
+        log_layout = QVBoxLayout(log_group)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(
-            ["Время", "Уровень", "Модуль-источник", "Описание события и реакции системы"]
-        )
-        self.table.setAlternatingRowColors(True)
+        self.table.setHorizontalHeaderLabels(["Время", "Тип", "Модуль", "Сообщение"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.verticalHeader().setVisible(False)
@@ -99,69 +119,42 @@ class AnalyticsScreen(QWidget):
         hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
 
-        ev_layout.addWidget(self.table)
-        layout.addWidget(events_box, stretch=1)
+        log_layout.addWidget(self.table)
+        layout.addWidget(log_group, stretch=1)
 
     def _on_retrain(self) -> None:
-        self.engine.retrain_forecaster()
+        res = self.engine.retrain_forecaster()
+        self.status_label.setText(
+            f"Модель прогноза обновлена (текущая ошибка MAPE: {res.mape_pct:.2f}%)"
+        )
         self.on_state_changed()
 
     def _on_run_batch(self) -> None:
         for _ in range(10):
             self.engine.step()
+        self.status_label.setText("Выполнена серия из 10 шагов мониторинга")
         self.on_state_changed()
 
     def _on_clear_logs(self) -> None:
         self.engine.logger.clear()
-        self.engine.logger.log("INFO", "AnalyticsScreen", "Журнал событий очищен оператором")
+        self.engine.logger.log("INFO", "AdminPanel", "Журнал событий очищен")
+        self.status_label.setText("Журнал событий очищен")
         self.refresh_view()
 
     def refresh_view(self) -> None:
         m = self.engine.summary_metrics()
         if m:
-            sla = float(m["sla_compliance_pct"])
-            self.sla_card.update_metric(
-                f"{sla:.1f}%",
-                f"Средн. P95: {m['avg_latency_ms']} мс",
-                "#10b981" if sla >= 95.0 else "#ef4444",
-            )
-            self.mape_card.update_metric(
-                f"{m['mape_pct']:.2f}%",
-                "Целевой норматив НФ ≤ 10%",
-                "#c084fc",
-            )
-            self.rmse_card.update_metric(
-                f"{m['rmse_rps']:.1f} RPS",
-                f"Средн. CPU: {m['avg_cpu_pct']}%",
-                "#38bdf8",
-            )
-            self.conf_card.update_metric(
-                f"{m['confidence_pct']:.1f}%",
-                "Горизонт H = 15 мин",
-                "#3b82f6",
-            )
-            self.scale_cnt_card.update_metric(
-                str(m["scale_events"]),
-                f"Текущие затраты: ${m['hourly_cost_usd']:.2f}/ч",
-                "#f59e0b",
-            )
+            self.metric_labels["sla"].setText(f"{m['sla_compliance_pct']:.1f}%")
+            self.metric_labels["mape"].setText(f"{m['mape_pct']:.2f}%")
+            self.metric_labels["rmse"].setText(f"{m['rmse_rps']:.1f} RPS")
+            self.metric_labels["conf"].setText(f"{m['confidence_pct']:.1f}%")
+            self.metric_labels["scales"].setText(str(m["scale_events"]))
+            self.metric_labels["cost"].setText(f"${m['hourly_cost_usd']:.2f} / час")
 
         events = list(reversed(self.engine.logger.events))
         self.table.setRowCount(len(events))
-        level_colors = {
-            "INFO": "#93c5fd",
-            "SCALE": "#34d399",
-            "WARN": "#fbbf24",
-            "ALERT": "#f87171",
-        }
         for row_idx, ev in enumerate(events):
-            items = [
-                QTableWidgetItem(ev.timestamp),
-                QTableWidgetItem(ev.level),
-                QTableWidgetItem(ev.source),
-                QTableWidgetItem(ev.message),
-            ]
-            color = QColor(level_colors.get(ev.level, "#e2e8f0"))
-            items[1].setForeground(color)
-            for col_idx, item in enumerate(items):
-                self.table.setItem(row_idx, col_idx, item)
+            self.table.setItem(row_idx, 0, QTableWidgetItem(ev.timestamp))
+            self.table.setItem(row_idx, 1, QTableWidgetItem(ev.level))
+            self.table.setItem(row_idx, 2, QTableWidgetItem(ev.source))
+            self.table.setItem(row_idx, 3, QTableWidgetItem(ev.message))

@@ -1,4 +1,4 @@
-"""Экран 1: Главный дашборд мониторинга кластера и прогнозирования нагрузки."""
+"""Экран 1: Мониторинг серверов и прогноз нагрузки (базовые виджеты PyQt6)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from typing import Callable
 
 from PyQt6.QtWidgets import (
     QComboBox,
-    QFrame,
     QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -18,11 +18,11 @@ from PyQt6.QtWidgets import (
 
 from core.cluster_simulator import ClusterEngine
 from data.telemetry_generator import TRAFFIC_PROFILES
-from gui.widgets import ForecastChartWidget, MetricCard, ServerNodeCard
+from gui.widgets import ServerNodeCard
 
 
 class DashboardScreen(QWidget):
-    """Оперативный экран наблюдения за состоянием веб-серверов Y(t) и прогнозом."""
+    """Главный экран наблюдения за состоянием серверов и прогнозом масштабирования."""
 
     def __init__(self, engine: ClusterEngine, on_state_changed: Callable[[], None]) -> None:
         super().__init__()
@@ -33,96 +33,121 @@ class DashboardScreen(QWidget):
 
     def _init_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
 
-        # Заголовок экрана и панель управления профилем нагрузки
-        top_bar = QHBoxLayout()
-        header = QLabel("◈ Оперативный мониторинг веб-кластера и прогноз нагрузки")
-        header.setObjectName("ScreenHeader")
-        top_bar.addWidget(header, stretch=1)
-        layout.addLayout(top_bar)
+        # Заголовок экрана
+        title = QLabel("Мониторинг веб-серверов и прогноз нагрузки")
+        title.setStyleSheet("font-size: 16pt; font-weight: bold; margin: 4px;")
+        layout.addWidget(title)
 
-        ctrl_frame = QFrame()
-        ctrl_frame.setObjectName("Card")
-        ctrl_layout = QHBoxLayout(ctrl_frame)
-        ctrl_layout.setContentsMargins(12, 8, 12, 8)
-        ctrl_layout.setSpacing(10)
+        # Информационная плашка прогноза и текущего решения (как в базовом примере П6)
+        self.forecast_banner = QLabel()
+        self.forecast_banner.setWordWrap(True)
+        self.forecast_banner.setStyleSheet(
+            "background-color: #e3f2fd; padding: 8px; border-radius: 4px; "
+            "border: 1px solid #2196F3; font-size: 10pt;"
+        )
+        layout.addWidget(self.forecast_banner)
 
-        ctrl_layout.addWidget(QLabel("Профиль трафика X(t):"))
+        # Панель управления симуляцией нагрузки
+        ctrl_row = QHBoxLayout()
+        ctrl_row.addWidget(QLabel("Режим трафика:"))
+
         self.profile_combo = QComboBox()
         for key, label in TRAFFIC_PROFILES.items():
             self.profile_combo.addItem(label, userData=key)
         self.profile_combo.currentIndexChanged.connect(self._on_profile_selected)
-        ctrl_layout.addWidget(self.profile_combo)
+        ctrl_row.addWidget(self.profile_combo)
 
-        step_btn = QPushButton("▶ Такт +1 мин")
-        step_btn.setObjectName("PrimaryBtn")
-        step_btn.clicked.connect(self._on_manual_step)
-        ctrl_layout.addWidget(step_btn)
-
-        spike_btn = QPushButton("⚡ Имитировать всплеск (Flash-crowd)")
-        spike_btn.setObjectName("WarnBtn")
-        spike_btn.clicked.connect(self._on_trigger_spike)
-        ctrl_layout.addWidget(spike_btn)
-
-        fault_btn = QPushButton("▲ Деградация узла")
-        fault_btn.setObjectName("DangerBtn")
-        fault_btn.clicked.connect(self._on_inject_fault)
-        ctrl_layout.addWidget(fault_btn)
-
-        heal_btn = QPushButton("✓ Восстановить кластер")
-        heal_btn.setObjectName("SuccessBtn")
-        heal_btn.clicked.connect(self._on_heal)
-        ctrl_layout.addWidget(heal_btn)
-
-        ctrl_layout.addStretch()
-        layout.addWidget(ctrl_frame)
-
-        # 5 KPI-карточек верхнего уровня
-        kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(10)
-        self.rps_card = MetricCard("Входящий поток (RPS)", "0", "#38bdf8")
-        self.forecast_card = MetricCard("Прогноз ML (+15 мин)", "0 RPS", "#c084fc")
-        self.cpu_card = MetricCard("Средняя загрузка CPU", "0%", "#3b82f6")
-        self.latency_card = MetricCard("Задержка P95 (SLA ≤ 200 мс)", "0 мс", "#10b981")
-        self.replicas_card = MetricCard("Активные реплики N(t)", "4", "#f59e0b")
-
-        for card in (
-            self.rps_card,
-            self.forecast_card,
-            self.cpu_card,
-            self.latency_card,
-            self.replicas_card,
-        ):
-            kpi_row.addWidget(card)
-        layout.addLayout(kpi_row)
-
-        # Информационная строка текущего управляющего решения контроллера
-        self.decision_banner = QLabel()
-        self.decision_banner.setStyleSheet(
-            "background-color: #13233f; border: 1px solid #2563eb; "
-            "border-radius: 8px; padding: 8px 12px; color: #dbeafe; font-weight: 600;"
+        step_btn = QPushButton("Обновить шаг (+1 мин)")
+        step_btn.setStyleSheet(
+            "background-color: #2196F3; color: white; border: none; "
+            "border-radius: 4px; padding: 6px 12px;"
         )
-        layout.addWidget(self.decision_banner)
+        step_btn.clicked.connect(self._on_manual_step)
+        ctrl_row.addWidget(step_btn)
 
-        # График временного ряда и прогноза
-        self.chart = ForecastChartWidget()
-        layout.addWidget(self.chart, stretch=3)
+        spike_btn = QPushButton("Симулировать скачок нагрузки")
+        spike_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; border: none; "
+            "border-radius: 4px; padding: 6px 12px;"
+        )
+        spike_btn.clicked.connect(self._on_trigger_spike)
+        ctrl_row.addWidget(spike_btn)
 
-        # Сетка экземпляров веб-серверов в области прокрутки
-        nodes_title = QLabel("▣ Состояние экземпляров веб-серверов (балансировщик Weighted Round-Robin):")
-        nodes_title.setStyleSheet("font-weight: bold; color: #93c5fd; font-size: 10.5pt;")
-        layout.addWidget(nodes_title)
+        fault_btn = QPushButton("Сбой узла")
+        fault_btn.setStyleSheet(
+            "background-color: #f44336; color: white; border: none; "
+            "border-radius: 4px; padding: 6px 12px;"
+        )
+        fault_btn.clicked.connect(self._on_inject_fault)
+        ctrl_row.addWidget(fault_btn)
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.nodes_container = QWidget()
-        self.nodes_grid = QGridLayout(self.nodes_container)
-        self.nodes_grid.setContentsMargins(2, 2, 2, 2)
-        self.nodes_grid.setSpacing(8)
-        self.scroll.setWidget(self.nodes_container)
-        layout.addWidget(self.scroll, stretch=2)
+        heal_btn = QPushButton("Восстановить узлы")
+        heal_btn.setStyleSheet(
+            "background-color: #4CAF50; color: white; border: none; "
+            "border-radius: 4px; padding: 6px 12px;"
+        )
+        heal_btn.clicked.connect(self._on_heal)
+        ctrl_row.addWidget(heal_btn)
+
+        ctrl_row.addStretch()
+        layout.addLayout(ctrl_row)
+
+        # Сводка основных показателей кластера (простой QGroupBox + QGridLayout)
+        summary_group = QGroupBox("Текущие показатели кластера")
+        grid = QGridLayout(summary_group)
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(6)
+
+        self.lbl_rps = QLabel("0 RPS")
+        self.lbl_pred_rps = QLabel("0 RPS")
+        self.lbl_cpu = QLabel("0%")
+        self.lbl_latency = QLabel("0 мс")
+        self.lbl_replicas = QLabel("4")
+        self.lbl_decision = QLabel("Штатный режим")
+
+        bold_blue = "font-weight: bold; color: #1976D2; font-size: 10.5pt;"
+        for w in (
+            self.lbl_rps,
+            self.lbl_pred_rps,
+            self.lbl_cpu,
+            self.lbl_latency,
+            self.lbl_replicas,
+            self.lbl_decision,
+        ):
+            w.setStyleSheet(bold_blue)
+
+        grid.addWidget(QLabel("Текущий поток запросов:"), 0, 0)
+        grid.addWidget(self.lbl_rps, 0, 1)
+        grid.addWidget(QLabel("Прогноз через 15 мин:"), 0, 2)
+        grid.addWidget(self.lbl_pred_rps, 0, 3)
+
+        grid.addWidget(QLabel("Средняя загрузка CPU:"), 1, 0)
+        grid.addWidget(self.lbl_cpu, 1, 1)
+        grid.addWidget(QLabel("Время ответа (P95):"), 1, 2)
+        grid.addWidget(self.lbl_latency, 1, 3)
+
+        grid.addWidget(QLabel("Активных веб-серверов:"), 2, 0)
+        grid.addWidget(self.lbl_replicas, 2, 1)
+        grid.addWidget(QLabel("Решение автоскейлера:"), 2, 2)
+        grid.addWidget(self.lbl_decision, 2, 3)
+
+        layout.addWidget(summary_group)
+
+        # Прокручиваемый список карточек серверов (QScrollArea, как в учебном шаблоне П6)
+        list_label = QLabel("Список активных веб-серверов в пуле:")
+        list_label.setStyleSheet("font-weight: bold; margin-top: 4px;")
+        layout.addWidget(list_label)
+
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_widget = QWidget()
+        self.nodes_layout = QVBoxLayout(self.scroll_widget)
+        self.nodes_layout.setSpacing(6)
+        self.scroll_area.setWidget(self.scroll_widget)
+        layout.addWidget(self.scroll_area, stretch=1)
 
     def _on_profile_selected(self) -> None:
         key = self.profile_combo.currentData()
@@ -130,8 +155,8 @@ class DashboardScreen(QWidget):
             self.engine.workload.set_profile(key)
             self.engine.logger.log(
                 "INFO",
-                "WorkloadProfile",
-                f"Активирован профиль нагрузки: {TRAFFIC_PROFILES[key]}",
+                "Workload",
+                f"Выбран режим трафика: {TRAFFIC_PROFILES[key]}",
             )
             self.on_state_changed()
 
@@ -165,67 +190,45 @@ class DashboardScreen(QWidget):
         self.on_state_changed()
 
     def refresh_view(self) -> None:
-        """Синхронизирует карточки, график и список серверов с состоянием ядра."""
+        """Обновляет текстовые метки и карточки веб-серверов."""
         if not self.engine.history:
             return
         pt = self.engine.history[-1]
         fc = self.engine.last_forecast
         dec = self.engine.last_decision
 
-        capacity = self.engine.active_replicas * self.engine.config.node_capacity_rps
-        self.rps_card.update_metric(
-            f"{pt.total_rps:.0f} RPS",
-            f"Ёмкость: {capacity} RPS ({pt.regime})",
-            "#38bdf8",
-        )
+        self.lbl_rps.setText(f"{pt.total_rps:.0f} RPS")
         if fc:
-            anom_txt = f"⚠ Z={fc.z_score:+.1f}" if fc.anomaly_detected else f"MAPE {fc.mape_pct:.1f}%"
-            self.forecast_card.update_metric(
-                f"{fc.predicted_rps:.0f} RPS",
-                f"Прогноз CPU: {fc.predicted_cpu:.1f}% | {anom_txt}",
-                "#e879f9" if fc.anomaly_detected else "#c084fc",
+            self.lbl_pred_rps.setText(
+                f"{fc.predicted_rps:.0f} RPS (ожид. CPU {fc.predicted_cpu:.1f}%)"
             )
-
-        cpu_color = "#ef4444" if pt.cpu_avg >= 80 else (
-            "#f59e0b" if pt.cpu_avg >= 68 else "#3b82f6"
+        self.lbl_cpu.setText(f"{pt.cpu_avg:.1f}% (RAM {pt.ram_avg:.0f}%)")
+        self.lbl_latency.setText(
+            f"{pt.latency_p95_ms:.0f} мс (ошибки {pt.error_rate_pct:.2f}%)"
         )
-        self.cpu_card.update_metric(
-            f"{pt.cpu_avg:.1f}%",
-            f"Средн. RAM: {pt.ram_avg:.1f}%",
-            cpu_color,
+        self.lbl_replicas.setText(
+            f"{pt.active_replicas} из {self.engine.config.max_replicas}"
         )
-
-        lat_ok = pt.latency_p95_ms <= self.engine.config.sla_latency_p95_ms
-        self.latency_card.update_metric(
-            f"{pt.latency_p95_ms:.0f} мс",
-            f"Ошибки 5xx: {pt.error_rate_pct:.2f}%",
-            "#10b981" if lat_ok else "#ef4444",
-        )
-        self.replicas_card.update_metric(
-            f"{pt.active_replicas} / {self.engine.config.max_replicas}",
-            f"Стоимость: ${pt.active_replicas * 0.14:.2f}/ч",
-            "#f59e0b",
-        )
-
         if dec:
-            mode_str = (
-                "Проактивный ML-контур ВКЛ"
-                if self.engine.autoscaler.proactive_enabled
-                else "Только реактивный контур"
+            self.lbl_decision.setText(dec.action)
+            horizon_str = (
+                " → ".join(f"{v:.0f}" for v in fc.horizon_points[:4])
+                if (fc and fc.horizon_points)
+                else ""
             )
-            self.decision_banner.setText(
-                f"◈ Контур управления U(t) [{dec.action}]: {dec.reason}   |   {mode_str}"
+            self.forecast_banner.setText(
+                f"Прогноз потока по шагам: [{horizon_str} RPS]   |   "
+                f"Статус управления: {dec.reason}"
             )
 
-        horizon = fc.horizon_points if fc else []
-        self.chart.set_series(self.engine.history, horizon, float(capacity))
+        # Перестраиваем список карточек серверов
+        while self.nodes_layout.count():
+            item = self.nodes_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
 
-        # Перестраиваем карточки реплик веб-серверов (по 3 в ряд)
-        while self.nodes_grid.count():
-            item = self.nodes_grid.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
-        for i, node in enumerate(self.engine.nodes):
-            row, col = divmod(i, 3)
-            self.nodes_grid.addWidget(ServerNodeCard(node), row, col)
+        for node in self.engine.nodes:
+            self.nodes_layout.addWidget(ServerNodeCard(node))
+        self.nodes_layout.addStretch()
