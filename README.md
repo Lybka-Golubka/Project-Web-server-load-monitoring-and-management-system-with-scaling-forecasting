@@ -80,6 +80,10 @@ Project-Web-server-load-monitoring-and-management-system-with-scaling-forecastin
 │   ├── Практика_4.docx
 │   ├── Практика_5.docx
 │   └── Практика_6.docx
+├── prezent/                     # Презентация в шаблоне ЧГУ и текст выступления к защите
+│   ├── Презентация_ScaleGuard_AI.pptx
+│   ├── Текст_выступления.docx
+│   └── Текст_выступления.md
 ├── config/
 │   └── settings.json            # Параметры порогов SLA, реплик и модели прогноза
 ├── core/                        # Расчётное ядро (прогноз, автоскейлер, симулятор пула)
