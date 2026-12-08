@@ -45,7 +45,3 @@ htmlcov/
 # Local runtime logs / temporary exports
 logs/*.log
 *.tmp
-
-# WordPractice reports (delivered separately outside Git repository)
-Практика_*.docx
-Проект_Практика*.docx
