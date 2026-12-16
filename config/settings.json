@@ -1,0 +1,21 @@
+{
+  "system_name": "ScaleGuard AI",
+  "cluster_name": "prod-eu-west-web",
+  "forecast_horizon_minutes": 15,
+  "history_window_points": 60,
+  "tick_interval_ms": 2000,
+  "min_replicas": 2,
+  "max_replicas": 16,
+  "initial_replicas": 4,
+  "node_capacity_rps": 350,
+  "target_cpu_percent": 68.0,
+  "scale_out_threshold_cpu": 75.0,
+  "scale_in_threshold_cpu": 38.0,
+  "sla_latency_p95_ms": 200.0,
+  "cooldown_ticks": 3,
+  "proactive_weight": 0.65,
+  "ewma_alpha": 0.35,
+  "ewma_beta": 0.18,
+  "anomaly_z_threshold": 2.6,
+  "circuit_breaker_error_rate": 5.0
+}
